@@ -62,6 +62,8 @@ tj:
       type: redis # 会话记忆的存储方式：redis 或 mysql
       max: 100
     chat-type: ROUTE # ROUTE / ENHANCE / APP
+    loop:
+      enabled: false # 执行 sql/agent_loop.sql 后启用 loop profile
     dashscope:
       # key 由各环境配置注入，TTS 与 APP 模式复用。
       tts:

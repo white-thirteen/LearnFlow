@@ -1,0 +1,16 @@
+# 在已有环境上叠加，例如 --spring.profiles.active=local,loop。
+tj:
+  ai:
+    loop:
+      enabled: true
+      # 仅这些角色的 STAFF 用户可审核全站预退款草稿。留空时拒绝所有审核。
+      reviewer-role-ids: ${AGENT_LOOP_REVIEWER_ROLE_IDS:}
+      max-model-calls: 6
+      max-tool-calls: 10
+      model-timeout-ms: 30000
+      tool-timeout-ms: 15000
+      active-budget-ms: 120000
+      lease-ms: 90000
+      approval-ttl-ms: 86400000
+      input-ttl-ms: 86400000
+      scan-interval-ms: 2000

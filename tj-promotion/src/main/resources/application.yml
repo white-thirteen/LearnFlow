@@ -7,6 +7,11 @@ spring:
     active: local
   application:
     name: promotion-service
+  rabbitmq:
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
 tj:
   swagger:
     enable: true
@@ -31,3 +36,13 @@ tj:
     aes:
       key: tjxt-test-key-in
       iv: tjxt-test-ivinit
+    relay:
+      enabled: true
+      batch-size: 50
+      block-millis: 2000
+      claim-idle-millis: 30000
+      claim-interval-millis: 10000
+      max-retry: 5
+      confirm-timeout-millis: 3000
+      trim-interval-millis: 60000
+      stream-max-len: 100000

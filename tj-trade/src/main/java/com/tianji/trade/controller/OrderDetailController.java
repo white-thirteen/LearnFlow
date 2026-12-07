@@ -1,6 +1,8 @@
 package com.tianji.trade.controller;
 
 import com.tianji.api.dto.course.CoursePurchaseInfoDTO;
+import com.tianji.api.dto.trade.RefundContextDTO;
+import com.tianji.trade.service.RefundContextService;
 import com.tianji.common.domain.dto.PageDTO;
 import com.tianji.trade.domain.query.OrderDetailPageQuery;
 import com.tianji.trade.domain.vo.OrderDetailAdminVO;
@@ -26,6 +28,13 @@ import java.util.Map;
 public class OrderDetailController {
 
     private final IOrderDetailService detailService;
+    private final RefundContextService refundContextService;
+
+    @GetMapping("/{id}/refund-context")
+    @Operation(summary = "查询当前用户订单的预退款依据，不提交退款")
+    public RefundContextDTO refundContext(@PathVariable("id") Long id) {
+        return refundContextService.query(id);
+    }
 
     @Operation(summary = "分页查询订单明细")
     @GetMapping("/page")

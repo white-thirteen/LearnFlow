@@ -20,4 +20,9 @@ public @interface MyLock {
     MyLockType lockType() default MyLockType.RE_ENTRANT_LOCK;
 
     MyLockStrategy lockStrategy() default MyLockStrategy.FAIL_AFTER_RETRY_TIMEOUT;
+
+    /**
+     * 是否在加锁成功后生成单调递增的 Fencing Token 并写入 LockContext
+     */
+    boolean fencing() default true;
 }

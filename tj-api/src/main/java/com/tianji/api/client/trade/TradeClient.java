@@ -3,6 +3,7 @@ package com.tianji.api.client.trade;
 import com.tianji.api.client.trade.fallback.TradeClientFallback;
 import com.tianji.api.dto.course.CoursePurchaseInfoDTO;
 import com.tianji.api.dto.trade.OrderConfirmVO;
+import com.tianji.api.dto.trade.RefundContextDTO;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -13,6 +14,9 @@ import java.util.Map;
 
 @FeignClient(value = "trade-service", contextId = "trade", fallbackFactory = TradeClientFallback.class)
 public interface TradeClient {
+    @GetMapping("/order-details/{id}/refund-context")
+    RefundContextDTO getRefundContext(@PathVariable("id") Long id);
+
     /**
      * 统计指定课程的报名人数
      *

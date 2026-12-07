@@ -6,6 +6,9 @@ public interface PromotionConstants {
     String COUPON_CACHE_KEY_PREFIX = "prs:coupon:";
     String USER_COUPON_CACHE_KEY_PREFIX = "prs:user:coupon:";
     String COUPON_RANGE_KEY = "coupon:code:range";
+    String COUPON_EVENT_STREAM_KEY = "prs:coupon:event:stream";
+    String COUPON_EVENT_DLQ_STREAM_KEY = "prs:coupon:event:dlq";
+    String COUPON_EVENT_GROUP = "coupon_relay_group";
 
     String[] RECEIVE_COUPON_ERROR_MSG = {
             "活动未开始",

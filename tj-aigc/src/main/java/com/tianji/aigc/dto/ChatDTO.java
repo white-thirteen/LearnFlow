@@ -19,4 +19,12 @@ public class ChatDTO {
      * 会话id
      */
     private String sessionId;
+    private Long orderDetailId;
+    private String clientRequestId;
+    private Boolean draftRequested;
+
+    public ChatDTO(String question, String sessionId) {
+        this.question = question;
+        this.sessionId = sessionId;
+    }
 }

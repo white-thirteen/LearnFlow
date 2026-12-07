@@ -13,9 +13,13 @@ import static com.tianji.promotion.utils.MyLockType.*;
 @Component
 public class MyLockFactory {
 
+    private static final String FENCING_KEY_PREFIX = "lock:fencing:";
+
+    private final RedissonClient redissonClient;
     private final Map<MyLockType, Function<String, RLock>> lockHandlers;
 
     public MyLockFactory(RedissonClient redissonClient) {
+        this.redissonClient = redissonClient;
         this.lockHandlers = new EnumMap<>(MyLockType.class);
         this.lockHandlers.put(RE_ENTRANT_LOCK, redissonClient::getLock);
         this.lockHandlers.put(FAIR_LOCK, redissonClient::getFairLock);
@@ -25,5 +29,12 @@ public class MyLockFactory {
 
     public RLock getLock(MyLockType lockType, String name){
         return lockHandlers.get(lockType).apply(name);
+    }
+
+    /**
+     * 为指定锁生成严格单调递增的 Fencing Token
+     */
+    public long nextFencingToken(String name) {
+        return redissonClient.getAtomicLong(FENCING_KEY_PREFIX + name).incrementAndGet();
     }
 }

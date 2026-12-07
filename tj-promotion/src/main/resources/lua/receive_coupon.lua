@@ -11,4 +11,5 @@ if(tonumber(redis.call('hget', KEYS[1], 'userLimit')) < redis.call('hincrby', KE
     return 4
 end
 redis.call('hincrby', KEYS[1], "totalNum", "-1")
+redis.call('XADD', KEYS[3], '*', 'eventId', ARGV[3], 'userId', ARGV[1], 'couponId', ARGV[2])
 return 0

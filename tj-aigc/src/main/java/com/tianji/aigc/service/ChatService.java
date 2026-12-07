@@ -5,6 +5,10 @@ import com.tianji.common.utils.UserContext;
 import reactor.core.publisher.Flux;
 
 public interface ChatService {
+    default Flux<ChatEventVO> chat(com.tianji.aigc.dto.ChatDTO request) {
+        return chat(request.getQuestion(), request.getSessionId());
+    }
+
     /**
      * 获取对话id，规则：用户id_会话id
      *

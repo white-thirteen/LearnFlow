@@ -22,7 +22,7 @@ public class ChatController {
     @NoWrapper // 标记结果不进行包装
     @PostMapping(produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<ChatEventVO> chat(@RequestBody ChatDTO chatDTO) {
-        return this.chatService.chat(chatDTO.getQuestion(), chatDTO.getSessionId());
+        return this.chatService.chat(chatDTO);
     }
 
     @PostMapping("/stop")

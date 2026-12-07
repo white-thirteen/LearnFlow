@@ -2,6 +2,8 @@ package com.tianji.aigc.service.impl;
 
 import com.tianji.aigc.agent.AbstractAgent;
 import com.tianji.aigc.agent.Agent;
+import com.tianji.aigc.agent.RefundAgent;
+import com.tianji.aigc.dto.ChatDTO;
 import com.tianji.aigc.enums.AgentTypeEnum;
 import com.tianji.aigc.enums.ChatEventTypeEnum;
 import com.tianji.aigc.service.ChatService;
@@ -25,6 +27,13 @@ public class AgentServiceImpl implements ChatService {
 
     @Override
     public Flux<ChatEventVO> chat(String question, String sessionId) {
+        return chat(new ChatDTO(question, sessionId));
+    }
+
+    @Override
+    public Flux<ChatEventVO> chat(ChatDTO request) {
+        var question = request.getQuestion();
+        var sessionId = request.getSessionId();
         // 先通过路由智能体，分析用户的意图，再执行后面的逻辑
         var result = this.findAgentByType(AgentTypeEnum.ROUTE).process(question, sessionId);
         var agentTypeEnum = AgentTypeEnum.agentNameOf(result);
@@ -38,8 +47,9 @@ public class AgentServiceImpl implements ChatService {
                     .build();
             return Flux.just(chatEventVO, AbstractAgent.STOP_EVENT);
         }
-        // 执行智能体的逻辑
-        return agent.processStream(question, sessionId);
+        // 退款分支保留 ChatDTO 中的订单ID和请求ID，进入 RefundAgent → LoopFacade 创建后台运行。
+        // 其他 Agent 沿用各自的流式执行路径。
+        return agent instanceof RefundAgent refund ? refund.processStream(request) : agent.processStream(question, sessionId);
     }
 
     /**
@@ -65,6 +75,8 @@ public class AgentServiceImpl implements ChatService {
      */
     @Override
     public void stop(String sessionId) {
+        var refund = this.findAgentByType(AgentTypeEnum.REFUND);
+        if (refund != null) refund.stop(sessionId);
         this.findAgentByType(AgentTypeEnum.ROUTE).stop(sessionId);
     }
 }

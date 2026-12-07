@@ -2,10 +2,9 @@ package com.tianji.promotion.service.impl;
 
 import cn.hutool.core.bean.copier.CopyOptions;
 import com.baomidou.mybatisplus.core.metadata.OrderItem;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.tianji.common.autoconfigure.mq.RabbitMqHelper;
-import com.tianji.common.constants.MqConstants;
 import com.tianji.common.domain.dto.PageDTO;
 import com.tianji.common.exceptions.BizIllegalException;
 import com.tianji.common.exceptions.DbException;
@@ -23,12 +22,14 @@ import com.tianji.promotion.domain.vo.CouponVO;
 import com.tianji.promotion.enums.ExchangeCodeStatus;
 import com.tianji.promotion.enums.UserCouponStatus;
 import com.tianji.promotion.mapper.CouponMapper;
+import com.tianji.promotion.mapper.MqInboxMapper;
 import com.tianji.promotion.mapper.UserCouponMapper;
 import com.tianji.promotion.service.IExchangeCodeService;
 import com.tianji.promotion.service.IUserCouponService;
 import com.tianji.promotion.strategy.discount.DiscountStrategy;
 import com.tianji.promotion.utils.CodeUtil;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -42,6 +43,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.tianji.promotion.constants.PromotionConstants.COUPON_CODE_MAP_KEY;
+import static com.tianji.promotion.constants.PromotionConstants.COUPON_EVENT_STREAM_KEY;
 import static com.tianji.promotion.constants.PromotionConstants.COUPON_RANGE_KEY;
 
 /**
@@ -51,6 +53,7 @@ import static com.tianji.promotion.constants.PromotionConstants.COUPON_RANGE_KEY
  *
  * @author 虎哥
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCoupon> implements IUserCouponService {
@@ -61,7 +64,7 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
 
     private final StringRedisTemplate redisTemplate;
 
-    private final RabbitMqHelper mqHelper;
+    private final MqInboxMapper mqInboxMapper;
 
     private static final RedisScript<Long> RECEIVE_COUPON_SCRIPT;
     private static final RedisScript<String> EXCHANGE_COUPON_SCRIPT;
@@ -101,23 +104,22 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
         redisTemplate.opsForHash().increment(
                 PromotionConstants.COUPON_CACHE_KEY_PREFIX + couponId, "totalNum", -1);
 */
-        // 1.执行LUA脚本，判断结果
+        // 1.执行LUA脚本，原子扣减库存并写入Redis Stream
         // 1.1.准备参数
         String key1 = PromotionConstants.COUPON_CACHE_KEY_PREFIX + couponId;
         String key2 = PromotionConstants.USER_COUPON_CACHE_KEY_PREFIX + couponId;
         Long userId = UserContext.getUser();
+        long eventId = IdWorker.getId();
         // 1.2.执行脚本
-        Long r = redisTemplate.execute(RECEIVE_COUPON_SCRIPT, List.of(key1, key2), userId.toString());
+        Long r = redisTemplate.execute(
+                RECEIVE_COUPON_SCRIPT,
+                List.of(key1, key2, COUPON_EVENT_STREAM_KEY),
+                userId.toString(), couponId.toString(), String.valueOf(eventId));
         int result = NumberUtils.null2Zero(r).intValue();
         if (result != 0) {
             // 结果大于0，说明出现异常
             throw new BizIllegalException(PromotionConstants.RECEIVE_COUPON_ERROR_MSG[result - 1]);
         }
-        // 2.发送MQ消息
-        UserCouponDTO uc = new UserCouponDTO();
-        uc.setUserId(userId);
-        uc.setCouponId(couponId);
-        mqHelper.send(MqConstants.Exchange.PROMOTION_EXCHANGE, MqConstants.Key.COUPON_RECEIVE, uc);
     }
 
     private Coupon queryCouponByCache(Long couponId) {
@@ -132,9 +134,18 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
         return BeanUtils.mapToBean(objMap, Coupon.class, false, CopyOptions.create());
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     @Override
     public void checkAndCreateUserCoupon(UserCouponDTO uc) {
+        if (uc.getEventId() == null) {
+            throw new BizIllegalException("优惠券事件ID不能为空！");
+        }
+        // 0.Inbox幂等校验：同一个本地事务内利用INSERT IGNORE抢占event_id
+        int inserted = mqInboxMapper.insertIgnore(uc.getEventId(), LocalDateTime.now());
+        if (inserted == 0) {
+            log.info("重复消费优惠券事件，跳过处理，eventId={}", uc.getEventId());
+            return;
+        }
         // 1.查询优惠券
         Coupon coupon = couponMapper.selectById(uc.getCouponId());
         if (coupon == null) {
@@ -163,23 +174,18 @@ public class UserCouponServiceImpl extends ServiceImpl<UserCouponMapper, UserCou
     public void exchangeCoupon(String code) {
         // 1.校验并解析兑换码
         long serialNum = CodeUtil.parseCode(code);
-        // 2.执行LUA脚本
+        // 2.执行LUA脚本，原子校验兑换码并写入Redis Stream
         Long userId = UserContext.getUser();
+        long eventId = IdWorker.getId();
         String result = redisTemplate.execute(
                 EXCHANGE_COUPON_SCRIPT,
-                List.of(COUPON_CODE_MAP_KEY, COUPON_RANGE_KEY),
-                String.valueOf(serialNum), String.valueOf(serialNum + 5000), userId.toString());
+                List.of(COUPON_CODE_MAP_KEY, COUPON_RANGE_KEY, COUPON_EVENT_STREAM_KEY),
+                String.valueOf(serialNum), String.valueOf(serialNum + 5000), userId.toString(), String.valueOf(eventId));
         long r = NumberUtils.parseLong(result);
         if (r < 10) {
             // 异常结果应该是在1~5之间
             throw new BizIllegalException(PromotionConstants.EXCHANGE_COUPON_ERROR_MSG[(int) (r - 1)]);
         }
-        // 3.发送MQ消息通知
-        UserCouponDTO uc = new UserCouponDTO();
-        uc.setUserId(userId);
-        uc.setCouponId(r);
-        uc.setSerialNum((int) serialNum);
-        mqHelper.send(MqConstants.Exchange.PROMOTION_EXCHANGE, MqConstants.Key.COUPON_RECEIVE, uc);
         /*// 2.校验是否已经兑换 SETBIT KEY 4 1
         boolean exchanged = codeService.updateExchangeMark(serialNum, true);
         if (exchanged) {

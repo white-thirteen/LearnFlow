@@ -156,7 +156,8 @@ class AudioServiceTest {
         properties.getTts().setTimeoutMs(250);
         CountDownLatch canceled = new CountDownLatch(1);
         when(client.synthesize(anyString(), anyString(), any())).thenReturn(
-                Flux.interval(Duration.ofMillis(10)).map(index -> new byte[]{1}).doOnCancel(canceled::countDown));
+                // interval 不支持慢订阅者；本用例验证总超时，避免定时源先因调度抖动发生背压溢出。
+                Flux.interval(Duration.ofMillis(10)).onBackpressureLatest().map(index -> new byte[]{1}).doOnCancel(canceled::countDown));
         service.synthesize("你好");
         emitter.awaitEnd();
         assertEquals(504, assertInstanceOf(RequestTimeoutException.class, emitter.error).getCode());

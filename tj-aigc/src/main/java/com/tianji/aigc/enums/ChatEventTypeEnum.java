@@ -11,7 +11,8 @@ public enum ChatEventTypeEnum implements BaseEnum {
     DATA(1001, "数据事件"),
     STOP(1002, "停止事件"),
     PARAM(1003, "参数事件"),
-    ERROR(1004, "错误事件");
+    ERROR(1004, "错误事件"),
+    RUN_STATUS(1005, "持久化运行状态，后续按runId查询");
 
     private final int value;
     private final String desc;
